@@ -12,8 +12,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: unzip -o project.zip -d src
-      - run: gradle -p src assembleDebug
+      - name: Выбрать самую новую версию
+        run: |
+          best=0
+          for f in *.zip; do
+            v=$(unzip -p "$f" app/build.gradle.kts | grep -oP 'versionCode = \K\d+' || echo 0)
+            if [ "$v" -gt "$best" ]; then best=$v; file="$f"; fi
+          done
+          echo "::notice::Собираю $file, версия кода $best"
+          unzip -o "$file" -d src
+      - name: Собрать APK
+        run: |
+          set -o pipefail
+          gradle -p src assembleDebug 2>&1 | tee log.txt || {
+            grep -E '^e:|What went wrong' -A2 log.txt | head -9 | while read -r line; do echo "::error::$line"; done
+            exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: MyMusic-apk
